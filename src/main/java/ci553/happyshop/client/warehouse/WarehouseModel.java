@@ -17,7 +17,7 @@ import java.util.ArrayList;
 public class WarehouseModel {
     public WarehouseView view;
     public DatabaseRW databaseRW; //Interface type, not specific implementation
-                         //Benefits: Flexibility: Easily change the database implementation.
+    //Benefits: Flexibility: Easily change the database implementation.
 
     private ArrayList<Product> productList = new ArrayList<>(); // search results fetched from the database
     private Product theSelectedPro; // the product selected from the ListView before the user edits or deletes
@@ -34,7 +34,7 @@ public class WarehouseModel {
     public AlertSimulator alertSimulator;
     private String displayInputErrorMsg =""; //error message showing in the alertSimulator
     private ArrayList<String> displayManageHistory = new ArrayList<>();// Manage Product history
-                                                               //shows in the HistoryWindow
+    //shows in the HistoryWindow
     private enum ManageProductType{
         Edited,
         Deleted,
@@ -66,7 +66,10 @@ public class WarehouseModel {
             productList = databaseRW.searchProduct(keyword);
         }
         else{
+            // CHANGED: user feedback instead of console only
             productList.clear();
+            displayInputErrorMsg = "\u2022 Please type a product ID or name to search.\n";
+            updateView(UpdateForAction.ShowInputErrorMsg);
             System.out.println("please type product ID or name to search");
         }
         updateView(UpdateForAction.BtnSearch);
@@ -90,6 +93,9 @@ public class WarehouseModel {
             theSelectedPro = null;
         }
         else{
+            // CHANGED: user feedback instead of console only
+            displayInputErrorMsg = "\u2022 No product selected. Please click a product in the list first.\n";
+            updateView(UpdateForAction.ShowInputErrorMsg);
             System.out.println("No product was selected");
         }
     }
@@ -112,20 +118,23 @@ public class WarehouseModel {
             updateView(UpdateForAction.BtnEdit);
         }
         else{
+            // CHANGED: user feedback instead of console only
+            displayInputErrorMsg = "\u2022 No product selected. Please click a product in the list first.\n";
+            updateView(UpdateForAction.ShowInputErrorMsg);
             System.out.println("No product was selected");
         }
 
     }
 
     void doCancel(){
-       if(view.theProFormMode.equals("EDIT")){
-           updateView(UpdateForAction.BtnCancelEdit);
-           theSelectedPro = null;
-       }
-       if(view.theProFormMode.equals("NEW")){
-           updateView(UpdateForAction.BtnCancelNew);
-           theNewProId = null;
-       }
+        if(view.theProFormMode.equals("EDIT")){
+            updateView(UpdateForAction.BtnCancelEdit);
+            theSelectedPro = null;
+        }
+        if(view.theProFormMode.equals("NEW")){
+            updateView(UpdateForAction.BtnCancelNew);
+            theNewProId = null;
+        }
     }
     void doSummit() throws SQLException, IOException {
         if(view.theProFormMode.equals("EDIT")){
@@ -136,46 +145,62 @@ public class WarehouseModel {
         }
     }
 
+    /**
+     * CHANGED (Important robustness fix):
+     * - Validation now happens BEFORE deleting/copying images.
+     * - Prevents losing the original image if the user enters invalid data.
+     */
     private void doSubmitEdit() throws IOException, SQLException {
         System.out.println("ok edit is called");
-        if(theSelectedPro!=null) {
-            String id=theSelectedPro.getProductId();
+        if (theSelectedPro != null) {
+
+            String id = theSelectedPro.getProductId();
             System.out.println("theSelectedPro " + id); //debug purpose
+
+            // Keep original image unless we successfully validate + replace it
             String imageName = theSelectedPro.getProductImageName();
 
-            String textPrice =view.tfPriceEdit.getText().trim();
-            String textStock =view.tfStockEdit.getText().trim();
+            String textPrice = view.tfPriceEdit.getText().trim();
+            String textStock = view.tfStockEdit.getText().trim();
             String description = view.taDescriptionEdit.getText().trim();
 
-            if(view.isUserSelectedImageEdit == true){  //if the user changed image
+            // ✅ Validate FIRST (before touching any image files)
+            if (validateInputEditChild(textPrice, textStock, description) == false) {
+                updateView(UpdateForAction.ShowInputErrorMsg);
+                return;
+            }
+
+            // ✅ Parse after validation (safe)
+            double price = Double.parseDouble(textPrice);
+            int stock = Integer.parseInt(textStock);
+
+            // ✅ Only now handle image change (file operations happen only if everything is valid)
+            if (view.isUserSelectedImageEdit == true) {  //if the user changed image
                 ImageFileManager.deleteImageFile(StorageLocation.imageFolder, imageName); //delete the old image
                 //copy the user selected image to project image folder
                 //we use productId as image name, but we need to get its extension from the user selected image
-                String newImageNameWithExtension = ImageFileManager.copyFileToDestination(view.userSelectedImageUriEdit, StorageLocation.imageFolder,id);
+                String newImageNameWithExtension =
+                        ImageFileManager.copyFileToDestination(view.userSelectedImageUriEdit, StorageLocation.imageFolder, id);
                 imageName = newImageNameWithExtension;
             }
 
-            if(validateInputEditChild(textPrice,textStock,description)==false){
-                updateView(UpdateForAction.ShowInputErrorMsg);
-            }
-            else{
-                double price = Double.parseDouble(textPrice);
-                int stock= Integer.parseInt(textStock);
-                //update datbase
-                databaseRW.updateProduct(id,description,price,imageName,stock);
+            //update databse
+            databaseRW.updateProduct(id, description, price, imageName, stock);
 
-                updateView(UpdateForAction.BtnSummitEdit);
-                theSelectedPro=null;
-            }
-        }
-        else{
+            updateView(UpdateForAction.BtnSummitEdit);
+            theSelectedPro = null;
+
+        } else {
+            // CHANGED: user feedback instead of console only
+            displayInputErrorMsg = "\u2022 No product selected. Please select a product before editing.\n";
+            updateView(UpdateForAction.ShowInputErrorMsg);
             System.out.println("No Product Selected");
         }
     }
 
     void doChangeStockBy(String addOrSub) throws SQLException {
         int oldStock = Integer.parseInt(view.tfStockEdit.getText().trim());
-        int newStock =oldStock;
+        int newStock = oldStock;
         String TextChangeBy = view.tfChangeByEdit.getText().trim();
         if(!TextChangeBy.isEmpty()){
             if(validateInputChangeStockBy(TextChangeBy)==false){
@@ -188,6 +213,13 @@ public class WarehouseModel {
                         break;
                     case "sub":
                         newStock = oldStock - changeBy;
+
+                        // CHANGED: prevent negative stock immediately (better UX)
+                        if (newStock < 0) {
+                            displayInputErrorMsg = "\u2022 Stock cannot go below 0. Reduce the Change By value.\n";
+                            updateView(UpdateForAction.ShowInputErrorMsg);
+                            return;
+                        }
                         break;
                 }
                 displayStockEdit = String.valueOf (newStock);
@@ -196,14 +228,19 @@ public class WarehouseModel {
         }
     }
 
-    private  boolean validateInputChangeStockBy(String txChangeBy) throws SQLException {
+    private boolean validateInputChangeStockBy(String txChangeBy) throws SQLException {
         StringBuilder errorMessage = new StringBuilder();
-        // Validate Stock changBy Quantity (must be an integer)
+
+        // CHANGED: Must be an integer and > 0
         try {
             int changeBy = Integer.parseInt(txChangeBy);
+            if (changeBy <= 0) {
+                errorMessage.append("\u2022 Change By must be greater than 0.\n");
+            }
         } catch (NumberFormatException e) {
-            errorMessage.append("Invalid stock quantity format.\n");
+            errorMessage.append("\u2022 Invalid stock quantity format. Use a whole number.\n");
         }
+
         // Show Alert if there are errors
         if (errorMessage.length() > 0) {
             displayInputErrorMsg = errorMessage.toString();
@@ -240,8 +277,8 @@ public class WarehouseModel {
         }
     }
 
-    private  boolean validateInputEditChild(String txPrice, String txStock,
-                                         String description) throws SQLException {
+    private boolean validateInputEditChild(String txPrice, String txStock,
+                                           String description) throws SQLException {
 
         StringBuilder errorMessage = new StringBuilder();
 
@@ -289,8 +326,8 @@ public class WarehouseModel {
         return true;
     }
 
-    private  boolean validateInputNewProChild(String id, String txPrice, String txStock,
-                                   String description, String imageUri) throws SQLException {
+    private boolean validateInputNewProChild(String id, String txPrice, String txStock,
+                                             String description, String imageUri) throws SQLException {
 
         StringBuilder errorMessage = new StringBuilder();
         // Validate Id (must be exactly 4 digits)
