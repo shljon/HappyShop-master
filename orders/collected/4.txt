@@ -1,0 +1,10 @@
+Order ID: 4 
+State: Collected
+OrderedDateTime: 2026-01-28 15:42:18 
+ProgressingDateTime: 2026-01-28 15:42:23
+CollectedDateTime: 2026-01-28 15:42:24
+Items:
+ 0007    USB drive          ( 1) £   6.99
+--------------------------------------------
+ Total                               £   6.99
+

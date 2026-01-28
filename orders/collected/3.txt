@@ -1,0 +1,10 @@
+Order ID: 3 
+State: Collected
+OrderedDateTime: 2026-01-28 15:38:35 
+ProgressingDateTime: 2026-01-28 15:38:38
+CollectedDateTime: 2026-01-28 15:42:21
+Items:
+ 1111    111                ( 1) £ 111.00
+--------------------------------------------
+ Total                               £ 111.00
+
